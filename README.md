@@ -25,6 +25,9 @@ Admin (Telegram ID phải có trong `ADMIN_TELEGRAM_IDS`):
 /kenh
 /khoa TELEGRAM_ID
 /mokhoa TELEGRAM_ID
+/ruttien
+/kiemtrarut PO123456789
+/lichsurut
 ```
 
 ## Local setup
@@ -54,6 +57,44 @@ docker compose up -d --build
 
 - `GET /healthz`
 - `POST /webhooks/kpay`
+- `GET /payout/:token`
+- `POST /payout/:token/request-otp`
+- `POST /payout/:token/confirm`
+- `POST /webhooks/kpay-payout`
+
+## Payout có OTP
+
+Payout chỉ dành cho admin và lệnh `/ruttien` chỉ hoạt động trong chat riêng. Bot tạo link ngẫu nhiên dùng một lần; sau khi nhập ngân hàng, tài khoản, tên người nhận và số tiền, OTP 6 số chỉ được gửi tới Telegram ID đã tạo link. OTP được lưu dạng HMAC, hết hạn và bị khóa sau nhiều lần nhập sai.
+
+Trên VPS cần thêm:
+
+```env
+APP_PUBLIC_URL=https://bot.example.com
+KPAY_PAYOUT_NOTIFY_URL=https://bot.example.com/webhooks/kpay-payout
+PAYOUT_OTP_SECRET=chuoi-ngau-nhien-dai-toi-thieu-32-byte
+MIN_PAYOUT_AMOUNT=100000
+MAX_PAYOUT_AMOUNT=300000000
+```
+
+Tạo secret bằng `openssl rand -hex 32`. Reverse proxy phải cung cấp HTTPS cho `APP_PUBLIC_URL`. Không chạy nhiều instance long polling với cùng bot token.
+
+Ví dụ Nginx tối thiểu:
+
+```nginx
+server {
+    listen 443 ssl;
+    server_name bot.example.com;
+
+    location / {
+        proxy_pass http://127.0.0.1:3000;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+}
+```
+
+Sau khi cập nhật `.env`, chạy `npm run sync-indexes` một lần rồi restart bot.
 
 ## Production
 

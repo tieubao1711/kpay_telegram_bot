@@ -27,6 +27,12 @@ export function loadConfig() {
   if (maxDepositAmount < minDepositAmount) {
     throw new Error('MAX_DEPOSIT_AMOUNT must be >= MIN_DEPOSIT_AMOUNT');
   }
+  const appPublicUrl = optionalUrl('APP_PUBLIC_URL');
+  const minPayoutAmount = integer('MIN_PAYOUT_AMOUNT', 100_000, { min: 1 });
+  const maxPayoutAmount = integer('MAX_PAYOUT_AMOUNT', 300_000_000, { min: 1 });
+  if (maxPayoutAmount < minPayoutAmount) {
+    throw new Error('MAX_PAYOUT_AMOUNT must be >= MIN_PAYOUT_AMOUNT');
+  }
 
   const config = {
     nodeEnv: process.env.NODE_ENV || 'development',
@@ -58,7 +64,27 @@ export function loadConfig() {
       orderExpireMinutes: integer('ORDER_EXPIRE_MINUTES', 15, { min: 1 }),
       createOrderCooldownSeconds: integer('CREATE_ORDER_COOLDOWN_SECONDS', 10, { min: 0 }),
     },
+    payout: {
+      appPublicUrl,
+      notifyUrl:
+        process.env.KPAY_PAYOUT_NOTIFY_URL?.trim() ||
+        (appPublicUrl ? `${appPublicUrl}/webhooks/kpay-payout` : ''),
+      otpSecret: process.env.PAYOUT_OTP_SECRET?.trim() || '',
+      minAmount: minPayoutAmount,
+      maxAmount: maxPayoutAmount,
+      formExpireMinutes: integer('PAYOUT_FORM_EXPIRE_MINUTES', 10, { min: 1 }),
+      otpExpireMinutes: integer('PAYOUT_OTP_EXPIRE_MINUTES', 5, { min: 1 }),
+      otpMaxAttempts: integer('PAYOUT_OTP_MAX_ATTEMPTS', 5, { min: 1 }),
+      otpMaxSends: integer('PAYOUT_OTP_MAX_SENDS', 3, { min: 1 }),
+      otpResendSeconds: integer('PAYOUT_OTP_RESEND_SECONDS', 60, { min: 1 }),
+    },
   };
+
+  config.payout.enabled = Boolean(
+    config.payout.appPublicUrl.startsWith('https://') &&
+      config.payout.notifyUrl.startsWith('https://') &&
+      config.payout.otpSecret.length >= 32,
+  );
 
   return config;
 }

@@ -3,6 +3,9 @@ import {
   callbackSignature,
   checkOrderSignature,
   createOrderSignature,
+  createPayoutSignature,
+  payoutCallbackSignature,
+  payoutStatusSignature,
   signaturesEqual,
 } from './kpay.signature.js';
 
@@ -105,5 +108,44 @@ export class KpayClient {
     return this.request(`/trade/channel/status/${encodeURIComponent(this.config.merchantNo)}`, {
       method: 'GET',
     });
+  }
+
+  async createPayout({ outTradeNo, bankCode, bankCardNumber, amount, username, notifyUrl }) {
+    const timestamp = this.timestamp();
+    const payload = {
+      merchantNo: this.config.merchantNo,
+      outTradeNo,
+      bankCode,
+      bankCardNumber,
+      amount,
+      timestamp,
+      notifyUrl,
+      username,
+    };
+    payload.sign = createPayoutSignature({ ...payload, key: this.config.key });
+    return this.request('/trade/payout/create', { body: payload });
+  }
+
+  async checkPayout(outTradeNo) {
+    const timestamp = this.timestamp();
+    const payload = { merchantNo: this.config.merchantNo, outTradeNo, timestamp };
+    payload.sign = checkOrderSignature({ ...payload, key: this.config.key });
+    return this.request('/trade/payout/orderInfo', { body: payload });
+  }
+
+  verifyPayoutCallback(payload) {
+    const expected = payoutCallbackSignature({ ...payload, key: this.config.key });
+    return (
+      String(payload.merchantNo || '') === this.config.merchantNo &&
+      signaturesEqual(payload.sign, expected)
+    );
+  }
+
+  verifyPayoutStatus(data) {
+    const expected = payoutStatusSignature({ ...data, key: this.config.key });
+    return (
+      String(data.merchantNo || '') === this.config.merchantNo &&
+      signaturesEqual(data.sign, expected)
+    );
   }
 }

@@ -11,7 +11,7 @@ export async function startApp(config) {
 
   const kpay = new KpayClient(config.kpay);
   const bot = createBot({ config, kpay });
-  const app = createHttpServer({ config, bot });
+  const app = createHttpServer({ config, bot, kpay });
   let server;
   try {
     server = await new Promise((resolve, reject) => {
@@ -32,6 +32,8 @@ export async function startApp(config) {
       { command: 'kiemtra', description: 'Kiểm tra trạng thái đơn' },
       { command: 'lichsu', description: 'Xem 10 đơn gần nhất' },
       { command: 'help', description: 'Xem hướng dẫn' },
+      { command: 'ruttien', description: 'Tạo link payout có OTP (admin)' },
+      { command: 'kiemtrarut', description: 'Kiểm tra payout (admin)' },
     ]);
   } catch (error) {
     try {

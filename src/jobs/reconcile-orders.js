@@ -1,5 +1,7 @@
 import { Order } from '../modules/orders/order.model.js';
 import { refreshOrderFromKpay } from '../modules/orders/order.service.js';
+import { Payout } from '../modules/payouts/payout.model.js';
+import { refreshPayoutFromKpay } from '../modules/payouts/payout.service.js';
 import { logger } from '../utils/logger.js';
 
 export function startReconcileJob({ kpay, bot, intervalMs = 60_000 }) {
@@ -28,6 +30,33 @@ export function startReconcileJob({ kpay, bot, intervalMs = 60_000 }) {
           logger.warn('reconcile order failed', { error, outTradeNo: order.outTradeNo });
         }
       }
+
+      const payouts = await Payout.find({
+        status: { $in: ['processing', 'unknown'] },
+        updatedAt: { $lte: new Date(Date.now() - 60_000) },
+        createdAt: { $gte: new Date(Date.now() - 24 * 60 * 60_000) },
+      })
+        .sort({ updatedAt: 1 })
+        .limit(20);
+      for (const payout of payouts) {
+        try {
+          const previousStatus = payout.status;
+          const current = await refreshPayoutFromKpay(payout, kpay);
+          if (
+            !['success', 'failed'].includes(previousStatus) &&
+            ['success', 'failed'].includes(current.status)
+          ) {
+            await bot.notifyPayoutResult(current).catch((error) => {
+              logger.error('reconcile payout notification failed', {
+                error,
+                outTradeNo: current.outTradeNo,
+              });
+            });
+          }
+        } catch (error) {
+          logger.warn('reconcile payout failed', { error, outTradeNo: payout.outTradeNo });
+        }
+      }
     } finally {
       running = false;
     }
@@ -37,4 +66,3 @@ export function startReconcileJob({ kpay, bot, intervalMs = 60_000 }) {
   timer.unref();
   return () => clearInterval(timer);
 }
-

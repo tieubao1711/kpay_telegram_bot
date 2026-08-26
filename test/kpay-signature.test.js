@@ -5,6 +5,9 @@ import {
   callbackSignature,
   checkOrderSignature,
   createOrderSignature,
+  createPayoutSignature,
+  payoutCallbackSignature,
+  payoutStatusSignature,
   signaturesEqual,
 } from '../src/modules/kpay/kpay.signature.js';
 
@@ -45,3 +48,26 @@ test('compares signatures without leaking partial matches', () => {
   assert.equal(signaturesEqual('abc', 'abcd'), false);
 });
 
+test('creates payout signatures in documented field order', () => {
+  assert.equal(
+    createPayoutSignature({
+      merchantNo: 'm', outTradeNo: 'po', bankCode: 'VCB', bankCardNumber: '123456',
+      amount: 100000, timestamp: 2, key: 'k',
+    }),
+    md5('m|po|VCB|123456|100000|2|k|'),
+  );
+  assert.equal(
+    payoutCallbackSignature({
+      merchantNo: 'm', orderNo: 'sys', outTradeNo: 'po', bankCode: 'VCB',
+      bankCardNumber: '123456', amount: 100000, timestamp: 2, status: 1, key: 'k',
+    }),
+    md5('m|sys|po|VCB|123456|100000|2|1|k|'),
+  );
+  assert.equal(
+    payoutStatusSignature({
+      merchantNo: 'm', orderNo: 'sys', outTradeNo: 'po', amount: 100000,
+      status: 1, timestamp: 2, key: 'k',
+    }),
+    md5('m|sys|po|100000|1|2|k|'),
+  );
+});

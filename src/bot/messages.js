@@ -27,6 +27,9 @@ export function helpMessage({ admin = false } = {}) {
       '/doanhthu - Doanh thu hôm nay',
       '/sodukpay - Số dư merchant',
       '/kenh - Trạng thái kênh',
+      '/ruttien - Tạo link payout có OTP',
+      '/kiemtrarut PO... - Kiểm tra payout',
+      '/lichsurut - Lịch sử payout',
       '/khoa TELEGRAM_ID',
       '/mokhoa TELEGRAM_ID',
     );
@@ -71,3 +74,36 @@ export function orderListMessage(title, orders) {
   ].join('\n');
 }
 
+export function payoutMessage(payout) {
+  const labels = {
+    creating: 'Đang gửi',
+    processing: 'Đang xử lý',
+    success: 'Thành công',
+    failed: 'Thất bại',
+    unknown: 'Chưa xác định - cần kiểm tra',
+  };
+  const masked = `${'*'.repeat(Math.max(0, payout.bankCardNumber.length - 4))}${payout.bankCardNumber.slice(-4)}`;
+  return [
+    '<b>Thông tin lệnh payout</b>',
+    '',
+    `Mã lệnh: <code>${escapeHtml(payout.outTradeNo)}</code>`,
+    `Ngân hàng: ${escapeHtml(payout.bankCode)}`,
+    `Tài khoản: ${escapeHtml(masked)}`,
+    `Người nhận: ${escapeHtml(payout.username)}`,
+    `Số tiền: <b>${formatVnd(payout.amount)}</b>`,
+    `Trạng thái: <b>${labels[payout.status] || escapeHtml(payout.status)}</b>`,
+    `Tạo lúc: ${formatDate(payout.createdAt)}`,
+  ].join('\n');
+}
+
+export function payoutListMessage(title, payouts) {
+  if (!payouts.length) return `<b>${escapeHtml(title)}</b>\n\nKhông có dữ liệu.`;
+  return [
+    `<b>${escapeHtml(title)}</b>`,
+    '',
+    ...payouts.map(
+      (payout) =>
+        `<code>${escapeHtml(payout.outTradeNo)}</code> | ${formatVnd(payout.amount)} | ${escapeHtml(payout.status)}`,
+    ),
+  ].join('\n');
+}

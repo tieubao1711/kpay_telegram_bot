@@ -24,6 +24,58 @@ export function balanceSignature({ merchantNo, timestamp, key }) {
   return md5Lower(join([merchantNo, timestamp, key]));
 }
 
+export function createPayoutSignature({
+  merchantNo,
+  outTradeNo,
+  bankCode,
+  bankCardNumber,
+  amount,
+  timestamp,
+  key,
+}) {
+  return md5Lower(
+    join([merchantNo, outTradeNo, bankCode, bankCardNumber, amount, timestamp, key]),
+  );
+}
+
+export function payoutCallbackSignature({
+  merchantNo,
+  orderNo,
+  outTradeNo,
+  bankCode,
+  bankCardNumber,
+  amount,
+  timestamp,
+  status,
+  key,
+}) {
+  return md5Lower(
+    join([
+      merchantNo,
+      orderNo,
+      outTradeNo,
+      bankCode,
+      bankCardNumber,
+      amount,
+      timestamp,
+      status,
+      key,
+    ]),
+  );
+}
+
+export function payoutStatusSignature({
+  merchantNo,
+  orderNo,
+  outTradeNo,
+  amount,
+  status,
+  timestamp,
+  key,
+}) {
+  return md5Lower(join([merchantNo, orderNo, outTradeNo, amount, status, timestamp, key]));
+}
+
 export function signaturesEqual(actual, expected) {
   const left = Buffer.from(String(actual || '').toLowerCase());
   const right = Buffer.from(String(expected || '').toLowerCase());
@@ -43,4 +95,3 @@ export function callbackFingerprint(payload) {
     }))
     .digest('hex');
 }
-

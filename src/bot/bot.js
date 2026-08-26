@@ -6,11 +6,23 @@ import {
   OrderValidationError,
   refreshOrderFromKpay,
 } from '../modules/orders/order.service.js';
+import { Payout } from '../modules/payouts/payout.model.js';
+import {
+  createPayoutFormSession,
+  refreshPayoutFromKpay,
+} from '../modules/payouts/payout.service.js';
 import { setUserStatus, upsertTelegramUser } from '../modules/users/user.service.js';
 import { commandArgument, parseDepositAmount } from '../utils/commands.js';
 import { escapeHtml, formatVnd } from '../utils/format.js';
 import { logger } from '../utils/logger.js';
-import { helpMessage, orderListMessage, orderMessage, paidMessage } from './messages.js';
+import {
+  helpMessage,
+  orderListMessage,
+  orderMessage,
+  paidMessage,
+  payoutListMessage,
+  payoutMessage,
+} from './messages.js';
 
 function isAdmin(ctx, config) {
   return config.telegram.adminIds.has(String(ctx.from?.id));
@@ -105,6 +117,63 @@ export function createBot({ config, kpay }) {
   });
 
   bot.command(
+    'ruttien',
+    adminOnly(config, async (ctx) => {
+      if (ctx.chat?.type !== 'private') {
+        return ctx.reply('Vì lý do bảo mật, chỉ dùng /ruttien trong chat riêng với bot.');
+      }
+      if (!config.payout.enabled) {
+        return ctx.reply(
+          'Payout chưa được cấu hình. Cần APP_PUBLIC_URL HTTPS và PAYOUT_OTP_SECRET tối thiểu 32 ký tự.',
+        );
+      }
+      const form = await createPayoutFormSession({
+        telegramUserId: String(ctx.from.id),
+        chatId: String(ctx.chat.id),
+        config,
+      });
+      return replyHtml(
+        ctx,
+        [
+          '<b>Link rút tiền dùng một lần</b>',
+          '',
+          escapeHtml(form.url),
+          '',
+          `Link hết hạn sau ${config.payout.formExpireMinutes} phút. OTP chỉ gửi vào cuộc trò chuyện này.`,
+          'Không chuyển tiếp link hoặc OTP cho người khác.',
+        ].join('\n'),
+      );
+    }),
+  );
+
+  bot.command(
+    'kiemtrarut',
+    adminOnly(config, async (ctx) => {
+      const outTradeNo = commandArgument(ctx.message.text, 'kiemtrarut');
+      if (!outTradeNo) return ctx.reply('Cú pháp: /kiemtrarut PO123456789');
+      const payout = await Payout.findOne({ outTradeNo });
+      if (!payout) return ctx.reply('Không tìm thấy lệnh payout.');
+      if (['processing', 'unknown'].includes(payout.status)) {
+        try {
+          await refreshPayoutFromKpay(payout, kpay);
+        } catch (error) {
+          logger.error('check payout failed', { error, outTradeNo });
+        }
+      }
+      const current = await Payout.findById(payout._id);
+      return replyHtml(ctx, payoutMessage(current));
+    }),
+  );
+
+  bot.command(
+    'lichsurut',
+    adminOnly(config, async (ctx) => {
+      const payouts = await Payout.find({}).sort({ createdAt: -1 }).limit(20).lean();
+      return replyHtml(ctx, payoutListMessage('20 lệnh payout gần nhất', payouts));
+    }),
+  );
+
+  bot.command(
     'donhang',
     adminOnly(config, async (ctx) => {
       const outTradeNo = commandArgument(ctx.message.text, 'donhang');
@@ -184,6 +253,42 @@ export function createBot({ config, kpay }) {
 
   bot.notifyPaidOrder = async (order) => {
     await bot.telegram.sendMessage(order.chatId, paidMessage(order), { parse_mode: 'HTML' });
+  };
+  bot.notifyPayoutOtp = async (session, otp) => {
+    await bot.telegram.sendMessage(
+      session.chatId,
+      [
+        '<b>OTP xác nhận payout</b>',
+        '',
+        `Mã OTP: <code>${otp}</code>`,
+        `Ngân hàng: ${escapeHtml(session.bankCode)}`,
+        `Tài khoản: <code>${escapeHtml(session.bankCardNumber)}</code>`,
+        `Người nhận: ${escapeHtml(session.username)}`,
+        `Số tiền: <b>${formatVnd(session.amount)}</b>`,
+        '',
+        `OTP hết hạn sau ${config.payout.otpExpireMinutes} phút. Không chia sẻ mã này.`,
+      ].join('\n'),
+      { parse_mode: 'HTML' },
+    );
+  };
+  bot.notifyPayoutSubmitted = async (payout) => {
+    await bot.telegram.sendMessage(
+      payout.telegramUserId,
+      `${payoutMessage(payout)}\n\nKPay đã tiếp nhận; chờ callback kết quả cuối cùng.`,
+      { parse_mode: 'HTML' },
+    );
+  };
+  bot.notifyPayoutUncertain = async (payout, message) => {
+    await bot.telegram.sendMessage(
+      payout.telegramUserId,
+      `${payoutMessage(payout)}\n\n<b>Cảnh báo:</b> ${escapeHtml(message)}`,
+      { parse_mode: 'HTML' },
+    );
+  };
+  bot.notifyPayoutResult = async (payout) => {
+    await bot.telegram.sendMessage(payout.telegramUserId, payoutMessage(payout), {
+      parse_mode: 'HTML',
+    });
   };
   return bot;
 }
